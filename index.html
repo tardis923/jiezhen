@@ -480,8 +480,52 @@ function randomPairs(k, n, rand) {
   return pairs;
 }
 
+// ---------- 端点摊开：只给最后一关（7×7 · 5 对）用 ----------
+// 从多条随机哈密顿路径里挑“10 个端点摊得最开”的一条，让第 6 关和第 5 关的观感明显不同。
+// 每条路径切成同样长度分布的 5 段，所以难度和第 5 关保持一致。
+function spreadScore(segs, n) {
+  const ends = [];
+  segs.forEach(s => ends.push(s[0], s[s.length - 1]));
+  const seam = new Set();          // 切段处必然相邻的几对端点，地形决定，扣掉不参与评分
+  for (let i = 0; i + 1 < segs.length; i++) {
+    const a = segs[i][segs[i].length - 1], b = segs[i + 1][0];
+    seam.add(a + '|' + b); seam.add(b + '|' + a);
+  }
+  let minD = 99, sum = 0, cnt = 0, near = 0;
+  for (let i = 0; i < ends.length; i++) {
+    for (let j = i + 1; j < ends.length; j++) {
+      const a = ends[i], b = ends[j];
+      if (seam.has(a + '|' + b)) continue;
+      const d = dist(n, [a, b]);
+      if (d < minD) minD = d;
+      if (d === 1) near++;
+      sum += d; cnt++;
+    }
+  }
+  // 评分：先保证任意两对端点拉得开（minD），再避免端点贴着切缝之外还挨在一起（near），最后看整体平均距离
+  return minD * 60 - near * 30 + (cnt ? sum / cnt : 0);
+}
+
+function spreadPuzzle(k, n, rand, tries) {
+  let best = null, bestScore = -1e9;
+  for (let i = 0; i < tries; i++) {
+    const ham = randomHamiltonian(n, rand);
+    if (!ham) continue;
+    const segs = cutPath(ham, k, rand);
+    const score = spreadScore(segs, n);
+    if (score > bestScore) { bestScore = score; best = segs; }
+  }
+  if (!best) return null;
+  return { pairs: best.map(s => [s[0], s[s.length - 1]]), segs: best };
+}
+
 // 题面不追求唯一解：只要保证有解即可，多种铺法都算过关。
 function genPuzzle(k, n, rand) {
+  // 最后一关：端点尽量摊开，避免和第 5 关看着像同一类
+  if (n >= 7 && k >= 5) {
+    const sp = spreadPuzzle(k, n, rand, 16);
+    if (sp) return sp;
+  }
   // 6×6 / 7×7：切段本身就是一条合法解，且大棋盘通常有多种铺法，直接采用（省得算解拖慢出题）
   if (n >= 6) {
     for (let att = 0; att < 200; att++) {
@@ -1461,6 +1505,115 @@ const CLASS_CODE = (new URLSearchParams(location.search).get('c') || '').trim();
 const SB_URL = 'https://ixnuxflxdthnismazwvd.supabase.co/rest/v1';
 const SB_KEY = 'sb_publishable_GZaeyxzqRbkPMy8QkV5qlA_hT8tHsWs';
 
+/* ---------- 待上传队列：网络不稳时先存本机，联网后自动补传 ---------- */
+var MQ = (function () {
+  var KEY = 'moa_pending_scores_v1', MAXQ = 400;
+  var read = function () {
+    try { var a = JSON.parse(localStorage.getItem(KEY) || '[]'); return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  };
+  var write = function (a) { try { localStorage.setItem(KEY, JSON.stringify(a.slice(-MAXQ))); } catch (e) { } };
+  var idOf = function (x) { return [x.game, x.session_id, x.player_name].join('|'); };
+
+  function enqueue(payload, err) {
+    if (!payload || !payload.session_id) return read().length;
+    var list = read(), k = idOf(payload), old = null;
+    for (var i = 0; i < list.length; i++) if (idOf(list[i].payload) === k) { old = list[i]; break; }
+    if (old) { old.tries = (old.tries || 0) + 1; old.err = String(err || '').slice(0, 120); }
+    else list.push({ payload: payload, at: Date.now(), tries: 1, err: String(err || '').slice(0, 120) });
+    write(list);
+    return list.length;
+  }
+
+  // 补传前先查重：上一次可能写成功但没收到响应，免得重复上榜
+  function alreadyThere(p) {
+    var q = SB_URL + '/scores?select=session_id'
+      + '&game=eq.' + encodeURIComponent(p.game)
+      + '&session_id=eq.' + encodeURIComponent(p.session_id)
+      + '&player_name=eq.' + encodeURIComponent(p.player_name) + '&limit=1';
+    return fetch(q, { headers: { apikey: SB_KEY } }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (a) { return Array.isArray(a) && a.length > 0; });
+  }
+
+  // 投一条成绩：数据库还没加 rounds_total / game 字段（42703）时自动剥掉再投一次
+  function postScore(payload) {
+    var post = function (body) {
+      return fetch(SB_URL + '/scores', {
+        method: 'POST',
+        headers: {
+          apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY,
+          'Content-Type': 'application/json', Prefer: 'return=minimal',
+        },
+        body: JSON.stringify(body),
+      });
+    };
+    return post(payload).then(function (r) {
+      if (r.ok) return true;
+      return r.text().then(function (t) {
+        if (/42703|PGRST204|does not exist|Could not find/.test(t)) {
+          var legacy = {};
+          for (var k in payload) if (k !== 'rounds_total' && k !== 'game') legacy[k] = payload[k];
+          return post(legacy).then(function (r2) {
+            if (r2.ok) return true;
+            return r2.text().then(function (t2) { throw new Error('HTTP ' + r2.status + ' ' + t2.slice(0, 100)); });
+          });
+        }
+        throw new Error('HTTP ' + r.status + ' ' + t.slice(0, 100));
+      });
+    });
+  }
+
+  var busy = false;
+  function flush() {
+    if (busy) return Promise.resolve(0);
+    var list = read();
+    if (!list.length) return Promise.resolve(0);
+    busy = true;
+    var done = {}, fail = 0, sent = 0;
+    var chain = Promise.resolve();
+    list.forEach(function (item) {
+      chain = chain.then(function () {
+        if (fail >= 2) return;                    // 连续失败两次就停手，等下一个周期再试
+        return alreadyThere(item.payload).then(function (has) {
+          if (has) { done[idOf(item.payload)] = 1; return; }
+          return postScore(item.payload).then(function () {
+            done[idOf(item.payload)] = 1; sent++;
+          });
+        }).catch(function (e) {
+          fail++;
+          item.tries = (item.tries || 0) + 1;
+          item.err = String(e && e.message || '').slice(0, 120);
+        });
+      });
+    });
+    return chain.then(function () {
+      write(read().filter(function (x) { return !done[idOf(x.payload)]; }));
+      busy = false;
+      if (sent) {
+        console.info('[score] 已补传 ' + sent + ' 条');
+        try {
+          [].forEach.call(document.querySelectorAll('.b3'), function (el) {
+            var t = el.textContent || '';
+            if (t.indexOf('待补榜') >= 0 || t.indexOf('联网后补榜') >= 0) {
+              el.textContent = '已补传 ✓';
+              el.style.color = '#7be495';
+            }
+          });
+        } catch (e2) { }
+      }
+      return sent;
+    });
+  }
+
+  function count() { return read().length; }
+  return { enqueue: enqueue, flush: flush, count: count, postScore: postScore };
+})();
+window.addEventListener('online', function () { MQ.flush(); });
+setTimeout(function () { MQ.flush(); }, 2500);
+setInterval(function () { if (MQ.count()) MQ.flush(); }, 60000);
+
 const classTag = document.getElementById('classTag');
 const boardLayer = document.getElementById('boardLayer');
 const rankListEl = document.getElementById('rankList');
@@ -1649,36 +1802,21 @@ async function uploadScore(p) {
     rounds_total: ROUNDS.length,   // 记录当时的关数，以后加关卡不影响旧成绩
     game: 'jiezhen',               // 和《数字闪电》共用一张表，靠这个字段分开榜
   };
-  const post = body => fetch(SB_URL + '/scores', {
-    method: 'POST',
-    headers: {
-      apikey: SB_KEY,
-      Authorization: 'Bearer ' + SB_KEY,
-      'Content-Type': 'application/json',
-      Prefer: 'return=minimal',
-    },
-    body: JSON.stringify(body),
-  });
   try {
-    let r = await post(payload);
-    if (!r.ok) {
-      const t = await r.text();
-      // 数据库还没加 rounds_total / game 字段（错误码 42703）：去掉新字段再投一次，成绩不会丢
-      if (/42703|PGRST204|does not exist|Could not find/.test(t)) {
-        const { rounds_total, game, ...legacy } = payload;
-        r = await post(legacy);
-        if (!r.ok) throw new Error('HTTP ' + r.status + ' ' + (await r.text()).slice(0, 120));
-        if (el) { el.textContent = '成绩已上榜 ✓'; el.style.color = '#7be495'; }
-        return;
-      }
-      throw new Error('HTTP ' + r.status + ' ' + t.slice(0, 120));
-    }
+    await MQ.postScore(payload);
     if (el) { el.textContent = '成绩已上榜 ✓'; el.style.color = '#7be495'; }
   } catch (e) {
     const code = (e.message.match(/HTTP (\d+)/) || [])[1] || '';
-    if (el) {
-      el.textContent = code ? '上传失败（' + code + '）' : '网络未连上，未上传';
-      el.style.color = '#ff9f43';
+    // 4xx 是数据本身的问题，补传也过不了（408 超时、429 限流除外），不往队列里堆
+    const permanent = code && Number(code) >= 400 && Number(code) < 500 && code !== '408' && code !== '429';
+    if (permanent) {
+      if (el) { el.textContent = '上传失败（' + code + '），成绩未上榜'; el.style.color = '#ff9f43'; }
+    } else {
+      const q = MQ.enqueue(payload, e.message);      // 存本机，联网后自动补传
+      if (el) {
+        el.textContent = q > 1 ? '已存本机 ' + q + ' 条，待补榜' : '已存本机，待补榜';
+        el.style.color = '#ffb84d';
+      }
     }
     console.warn('[score] upload failed:', e.message);
   }
@@ -1951,4 +2089,3 @@ app.players.forEach(p => setTimeout(() => fitCanvas(p), 0));
 </script>
 </body>
 </html>
-
