@@ -1663,15 +1663,23 @@ function getNames() { return cleanNames(ROSTER_NAMES); }
 })();
 async function syncRoster() {
   if (!CLASS_CODE) return;
-  try {
-    const r = await fetch('roster.json', { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
+  // 先读同目录 roster.json；独立站（/jiezhen/）没放这份文件时，回退到同源 /4399/roster.json
+  const urls = ['roster.json', location.origin + '/4399/roster.json'];
+  let lastErr = null, parsed = null;
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { cache: 'no-store' });
+      if (!r.ok) { lastErr = new Error('HTTP ' + r.status); continue; }
+      parsed = await r.json();
+      break;
+    } catch (e) { lastErr = e; }
+  }
+  if (parsed) {
     window.__ROSTER_ERR = '';
-    const j = await r.json();
-    ROSTER_NAMES = pickRoster(j, CLASS_CODE);
+    ROSTER_NAMES = pickRoster(parsed, CLASS_CODE);
     if (!ROSTER_NAMES.length) window.__ROSTER_ERR = 'no-class';
-  } catch (e) {
-    window.__ROSTER_ERR = /JSON/i.test(String(e && e.message)) ? 'bad-json' : 'net';
+  } else {
+    window.__ROSTER_ERR = /JSON/i.test(String(lastErr && lastErr.message)) ? 'bad-json' : 'net';
     if (location.protocol === 'file:') {
       ROSTER_NAMES = pickRoster(ROSTER_EMBED, CLASS_CODE);
       if (ROSTER_NAMES.length) window.__ROSTER_ERR = '';
