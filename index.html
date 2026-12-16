@@ -192,12 +192,9 @@
   }
   .namepop-pager button:disabled{ opacity:.32; }
   .namepop-pager span{ font-size:var(--np-btn,15px); color:#9fb4ff; font-weight:700; min-width:58px; text-align:center; }
-  .namepop-own{ flex:0 0 auto; display:flex; gap:6px; margin-top:5px; }
-  .namepop-own input{
     flex:1; min-width:0; font-family:inherit; font-size:var(--np-btn,15px); padding:5px 8px; border-radius:9px;
     background:#10152a; border:1px solid #3f4d80; color:#e8ecff;
   }
-  .namepop-own button{ font-size:var(--np-btn,15px); padding:5px 10px; border-radius:9px; }
   .badge .b3{ font-size:15px; font-weight:600; color:#9fb4ff; }
 
   .rank-list{ display:flex; flex-direction:column; gap:6px; overflow-y:auto; min-height:0; flex:1 1 auto; touch-action:pan-y; }
@@ -241,32 +238,25 @@
   .rank-empty{ padding:40px 10px; text-align:center; font-size:17px; color:#6f78a0; }
   .rank-warn{ font-size:13px; color:#e0a23f; padding:2px 2px 6px; }
 
-  #boardLayer, #nameLayer, #home{
+  #boardLayer, #home{
     position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center;
     background:rgba(6,8,18,.95);
   }
-  #boardLayer.show, #nameLayer.show{ display:flex; }
-  .board-box, .name-box{
+  #boardLayer.show{ display:flex; }
+  .board-box{
     display:flex; flex-direction:column; gap:12px; width:min(1060px,94vw); max-height:88vh;
     padding:18px 22px 16px; border-radius:22px; background:linear-gradient(180deg,#1c2549,#141a30);
     border:1px solid #3f4d80; box-shadow:0 26px 70px #000c;
   }
-  .board-box h3, .name-box h3{ margin:0; font-size:24px; letter-spacing:3px; color:#dfe8ff; }
+  .board-box h3{ margin:0; font-size:24px; letter-spacing:3px; color:#dfe8ff; }
   /* 弹窗要盖在首页入口层之上 */
-  #boardLayer, #nameLayer{ z-index:70; }
+  #boardLayer{ z-index:70; }
   .rank-tabs{ display:flex; gap:10px; flex-wrap:wrap; }
   .rank-tabs button{ font-size:15px; padding:7px 16px; border-radius:10px; }
   .rank-tabs button.on{ background:linear-gradient(180deg,#3f7fe0,#2a5cb8); border-color:#6ea8ff; }
   .rank-tabs button.empty{ opacity:.45; border-style:dashed; }
   .board-foot{ display:flex; align-items:center; gap:10px; }
   .board-foot span{ flex:1; font-size:13px; color:#6f78a0; }
-  .name-box textarea{
-    width:100%; height:38vh; resize:none; font-family:inherit; font-size:16px; line-height:1.8;
-    padding:12px 14px; border-radius:14px; background:#10152a; border:1px solid #3f4d80; color:#e8ecff;
-  }
-  .name-box p{ margin:0; font-size:14px; color:#8b93b8; line-height:1.6; }
-  .name-foot{ display:flex; align-items:center; gap:10px; }
-  .name-foot span{ flex:1; font-size:14px; color:#9fb4ff; }
 
   body.home-mode #boards, body.home-mode .game-only{ display:none; }
   body.home-mode #home{ display:flex; background:#0d1020; }
@@ -294,7 +284,6 @@
     <button id="btnDemo" class="ghost">演示</button>
     <button id="btnRestart" class="ghost game-only">重新开始</button>
     <button id="btnNext" class="ghost game-only">换一组</button>
-    <button id="btnNames" class="ghost game-only">名单</button>
     <button id="btnRank" class="ghost">排行榜</button>
     <div class="title"><h1>四人解阵 <small>6 关 · 5×5 → 6×6 → 7×7<span id="classTag"></span></small></h1></div>
     <div class="ctrl">
@@ -341,18 +330,6 @@
   </div>
 </div>
 
-<div id="nameLayer">
-  <div class="name-box">
-    <h3>班级名单</h3>
-    <p>每行一个名字，或用逗号分隔。名单只保存在这台电脑上，不会上传。</p>
-    <textarea id="nameInput" placeholder="张三&#10;李四&#10;王五"></textarea>
-    <div class="name-foot">
-      <span id="nameCount"></span>
-      <button id="nameClose" class="ghost">关闭</button>
-      <button id="nameSave" class="primary">保存名单</button>
-    </div>
-  </div>
-</div>
 
 <div id="home">
   <div class="home-box">
@@ -779,7 +756,6 @@ function makePlayer(i) {
           <span class="pg-info">第 1 / 1 页</span>
           <button class="pg-next">下一页</button>
         </div>
-        <div class="namepop-own"><input placeholder="找不到？在这里输入" maxlength="12"><button>确定</button></div>
       </div>
     </div>`;
   boardsEl.appendChild(panel);
@@ -818,11 +794,6 @@ function makePlayer(i) {
     openNamePop(p);
   });
   p.namePop.querySelector('.namepop-x').addEventListener('click', () => closeNamePop(p));
-  const ownInp = p.namePop.querySelector('.namepop-own input');
-  const ownOk = p.namePop.querySelector('.namepop-own button');
-  const commitOwn = () => { const v = ownInp.value.trim(); if (v) setPlayerName(p, v); };
-  ownOk.addEventListener('click', commitOwn);
-  ownInp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commitOwn(); } });
   p.namePop.querySelector('.pg-prev').addEventListener('click', () => turnNamePage(p, -1));
   p.namePop.querySelector('.pg-next').addEventListener('click', () => turnNamePage(p, 1));
 
@@ -1607,10 +1578,6 @@ const rankListEl = document.getElementById('rankList');
 const rankNoteEl = document.getElementById('rankNote');
 const rankTabsEl = document.getElementById('rankTabs');
 const btnRank = document.getElementById('btnRank');
-const btnNames = document.getElementById('btnNames');
-const nameLayer = document.getElementById('nameLayer');
-const nameInput = document.getElementById('nameInput');
-const nameCountEl = document.getElementById('nameCount');
 const homeRankEl = document.getElementById('homeRank');
 const classInput = document.getElementById('classInput');
 const btnEnter = document.getElementById('btnEnter');
@@ -1664,14 +1631,57 @@ function dateFull(s) {
     pad(d.getHours()) + ':' + pad(d.getMinutes());
 }
 
-// ---------- 名单（只存本机 localStorage，不上传） ----------
-const NAMES_KEY = 'jz_names_' + (CLASS_CODE || 'home');
+// ---------- 名单：只取服务器 roster.json，禁止本机自添 ----------
 const NAME_PAGE = 20;   // 姓名弹窗每页 20 个
-function getNames() {
-  try { const a = JSON.parse(localStorage.getItem(NAMES_KEY) || '[]'); return Array.isArray(a) ? a : []; }
-  catch (e) { return []; }
+let ROSTER_NAMES = [];
+// 名单清洗：去掉空项、纯数字/纯符号的垃圾名、超长名和重复名
+function cleanNames(a) {
+  if (!Array.isArray(a)) return [];
+  const seen = new Set();
+  return a.map(x => String(x == null ? '' : x).trim())
+    .filter(n => n && n.length <= 12 && !/^[0-9\s.,、:：;；\-_+/\\|]+$/.test(n))
+    .filter(n => { if (seen.has(n)) return false; seen.add(n); return true; })
+    .slice(0, 120);
 }
-function setNames(a) { try { localStorage.setItem(NAMES_KEY, JSON.stringify(a)); } catch (e) { } }
+function normCls(s) {
+  return String(s == null ? '' : s).replace(/\s+/g, '')
+    .replace(/（/g, '(').replace(/）/g, ')').replace(/班$/, '').toLowerCase();
+}
+function pickRoster(j, c) {
+  if (Array.isArray(j)) return j;
+  const map = (j && (j.classes || j)) || {};
+  const key = normCls(c);
+  const hit = Object.keys(map).find(k => normCls(k) === key);
+  if (hit) return map[hit] || [];
+  return map[c] || [];
+}
+const ROSTER_EMBED = {"三（1）":["曹可馨","方宇航","冯蒙易","冯佩灵","韩嘉旭","胡海锋","胡浩铭","胡昕宇","黄沐阳","黄欣宇","江玉竹","曾楚轩","蒋东耀","黎明皓","李思雯","刘溪","刘雨曦","刘昱迪","潘嘉奕","潘诗怡","邱锦瀚","邱紫钰","陈紫怡","史涵麟","汤玉龙","汪以初","王浩睿","吴则勉","熊玺耀","严茹玉","杨佳玉","姚天佑","袁卿冉","程舒雯","占峻辰","张嘉毅","钟一玲","朱婧婕","王诗涵","赵婧彤","胡俊林","金歆恬","董宸浩","都柏楠","杜言蹊","范家乐","方沐尧","刘锦诚"],"三（2）":["王文涛","胡唯昆","钟婉晴","徐佳雯","董锦滨","张嘉乐","范君瑞","徐木海","刘圣强","冯子浩","汪炎彬","黄雨烽","余光祥","朱佳志","高彩权","万智轩","石任哲","汪皓宁","余乐轩","张宗旭","李璧霖","洪豫轩","郭丹尼","冯凯睿","叶圣淦","汪诗琪","张莹雪","江欣然","余晨妍","曹芷怡","张芯悦","程思颖","陈梓萱","张唯一","许婉萍","余诗曼","刘子妤","周林溪","曹凌嫣","赫若菱","范梓琳","杜林彤","吴琳桐","邵佳琪","汪之晟","万思琪"],"四（1）":["王雪","张宇皓","金筱晶","胡振宇","李建欢","王昱翔","叶志远","黄诗颖","程安俊","陈凯阳","余志文","邵逸晨","彭语芯","胡梓欣","王子诺","王可馨","江政宇","叶宇轩","童浩宇","郭陈一墨","宋哲熙","江欣璐","邵鸣权","孙皓轩","刘亦妮","梁逸帆","王子妤","李佳怡","吴悠","柳雨薇","肖忻怡","蒋月霖","张柯蕊","张涵睿","占梓豪","周瑞谦","詹瑾瑶","柳子墨","戴恩佐","鄢睿伊","洪成宇","余佑泽","陈乐之","王梓诺"],"四（2）":["陈逸轩","陈宇皓","杜芸汐","范语楠","韩俊旭","黄铭昊","金益辉","李匡羽","李祖俊","刘非凡","刘昭琳","马一顺","全佳彤","沈舒妍","盛书磊","汪孝贤","王辰硕","文新宇","吴烨辰","吴奕墨","熊朗财","徐佳怡","徐伟强","徐泽轩","杨丹青","叶辰夕","于泽辉","余凌睿","余学伟","余艺菲","余子荀","喻梓妍","张云菲","郑智璇","朱承浩","朱志凌","吴静瑶","查祖衡","徐诗诗","廖俊泽","邱晗陌"],"五（1）":["张琳琅","刘书玥","童艺","徐可","胡欧伊","曹振翔","张训榜","盛煜城","余润昇","曹懿歌","汪妮","欧阳靖雪","金安然","聂子轩","王博文","李诗谊","刘振昊","江晨昊","张学骞","李可欣","刘雨桐","曲冠杰","程月源","胡锦程","吴晨玉","杨晓杰","王家阳","宁璟天","张溢晨","江钰璐","项宇彤","陈怡岚","向馨晨","叶瑞雅","方斯可","周宇扬","汪梓涵","胡靖宇","廖苏航","叶芳琪","徐盛乐"],"五（2）":["陈羽菲","邱勇盛","邹诺希","林诗雨","王梓彤","刘文锦","吴艾丽","高紫荌","江依婷","喻梓萌","朱语嫣","钟婉莹","郑春钒","陈亦泽","曾海亿","刘圣雨","段子轩","段子昆","邹令航","郝若晴","余浩宇","张美琪","程语恬","戴铭杰","朱景辰","徐若熙","朱婧婵","冯雨嘉","叶世雅","刘骏熙","万浩丁","冯可馨","邱锦妍","徐宸轩","杨瑜萱","刘苏航","黄雨晴","汪紫蕊","徐雨欣","余佑涵","吴享振"],"六（1）":["余昊萱","韩蕙筠","喻俊尧","詹子玉","涂瑜熙","刘永诚","刘永信","吴静怡","韩思佳","汤梦琦","张晨馨","江子梦","叶欣阳","胡佳怡","徐若曦","邓语轩","余艾妮","阮宝毅","杨易可","吴文祥","彭哲瀚","周子祺","吕子康","董梓琛","任俊洁","陆一凡","梁梦瑶","高乐颜","史思敏","项子疆","朱雨麒","江青阳","马馨萍","周年瑞","钟梓洋","杨馨晨","王嘉钰","彭圣棋","段依晨","余雅君","张沁媛","冯唐启","程子腾","余晨雪","胡华睿","董梓豪","冯雨轩","曾思微","刘轩","余萌萌","单美琴","李雨晨","盛子怡","胡明慧","朱子成","汪欣阳","叶浩铭","徐琴","徐峻熙","朱宗伟","李宗远","洪子默","王熙诺","刘若曦"],"vip":["赵老师"]};
+function getNames() { return cleanNames(ROSTER_NAMES); }
+// 清掉老版本存在本机的脏名单（手输乱名不再保留）
+(function purgeLegacyNames() {
+  try { Object.keys(localStorage).filter(k => /^jz_names_/.test(k)).forEach(k => localStorage.removeItem(k)); } catch (e) { }
+})();
+async function syncRoster() {
+  if (!CLASS_CODE) return;
+  try {
+    const r = await fetch('roster.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    window.__ROSTER_ERR = '';
+    const j = await r.json();
+    ROSTER_NAMES = pickRoster(j, CLASS_CODE);
+    if (!ROSTER_NAMES.length) window.__ROSTER_ERR = 'no-class';
+  } catch (e) {
+    window.__ROSTER_ERR = /JSON/i.test(String(e && e.message)) ? 'bad-json' : 'net';
+    if (location.protocol === 'file:') {
+      ROSTER_NAMES = pickRoster(ROSTER_EMBED, CLASS_CODE);
+      if (ROSTER_NAMES.length) window.__ROSTER_ERR = '';
+      else window.__ROSTER_ERR = 'no-class';
+    }
+  }
+  // 名单到位后刷新正在打开的姓名弹窗（避免加载前点开看到空名单）
+  try { if (app && app.players) app.players.forEach(p => { if (p.namePop && p.namePop.classList.contains('show')) renderNamePop(p); }); } catch (e) { }
+}
+syncRoster();
 
 function openNamePop(p) {
   if (app.phase !== 'ready') return;
@@ -1723,7 +1733,8 @@ function renderNamePop(p) {
   const pages = Math.max(1, Math.ceil(names.length / size));
   if (!(p.namePage >= 0) || p.namePage > pages - 1) p.namePage = 0;
   if (!names.length) {
-    list.innerHTML = `<div class="namepop-empty">还没有名单。<br>请老师点左上角「名单」导入全班名字，或直接在下面输入。</div>`;
+    const __err = window.__ROSTER_ERR;
+    list.innerHTML = `<div class="namepop-empty">${__err === 'bad-json' ? '服务器上的 roster.json 格式坏了（不是有效 JSON）。<br>请老师修好后重新上传' : __err === 'no-class' ? '服务器名单里没有本班（' + (CLASS_CODE || '未指定班级') + '）。<br>请老师检查 roster.json 里的班级写法' : __err === 'net' ? '这次没读到名单，检查网络后再点一次姓名格子' : '还没有本班名单。<br>请老师更新网站上的 roster.json'}</div>`;
   } else {
     const start = p.namePage * size;
     list.innerHTML = names.slice(start, start + size).map(nm => {
@@ -2010,19 +2021,6 @@ async function refreshRank() {
   }
 }
 
-// ---------- 名单弹窗（老师用） ----------
-btnNames.onclick = () => {
-  nameInput.value = getNames().join('\n');
-  nameCountEl.textContent = '当前 ' + getNames().length + ' 人';
-  nameLayer.classList.add('show');
-};
-document.getElementById('nameClose').onclick = () => nameLayer.classList.remove('show');
-document.getElementById('nameSave').onclick = () => {
-  const arr = nameInput.value.split(/[\n,，、;；\s]+/).map(s => s.trim()).filter(Boolean).slice(0, 80);
-  setNames(arr);
-  nameCountEl.textContent = '已保存 ' + arr.length + ' 人';
-  statusEl.textContent = '名单已保存，学生点姓名即可';
-};
 
 // ---------- 首页：班级入口 + 总榜 ----------
 function enterHomeMode() {
