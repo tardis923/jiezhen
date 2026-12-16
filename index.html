@@ -239,6 +239,7 @@
   .rank-time{ font-variant-numeric:tabular-nums; font-weight:800; color:#9fd8ff; text-align:right; }
   .rank-date{ font-size:14px; color:#8b93b8; text-align:right; font-variant-numeric:tabular-nums; }
   .rank-empty{ padding:40px 10px; text-align:center; font-size:17px; color:#6f78a0; }
+  .rank-warn{ font-size:13px; color:#e0a23f; padding:2px 2px 6px; }
 
   #boardLayer, #nameLayer, #home{
     position:fixed; inset:0; z-index:60; display:none; align-items:center; justify-content:center;
@@ -284,6 +285,7 @@
   .home-enter button{ font-size:18px; padding:11px 24px; }
   .home-box .rank-list{ max-height:46vh; }
 </style>
+<script src="fullscreen.js"></script>
 </head>
 <body>
 <div id="app">
@@ -329,6 +331,7 @@
       <div>名次</div><div>姓名</div><div>班级</div><div>通关关数</div><div>通关次数</div><div>最好成绩</div><div>日期</div>
     </div>
     <div class="rank-list" id="rankList"></div>
+    <div class="rank-warn">注：12月16日晚删除了部分数据异常记录，并修复了bug。当前榜单以保留的成绩为准。</div>
     <div class="rank-pager" id="rankPager"></div>
     <div class="board-foot">
       <span id="rankNote"></span>
@@ -597,7 +600,7 @@ function permuteSegs(segs, shift) {
 const sigOf = pairs => pairs.flat().slice().sort((a, b) => a - b).join(',');
 
 // 一个关卡 = 一道基题 + 四种对称变体，四人布局不同、难度完全一致
-// 每副题带上生成时的解法（segs），供教师端按 H 显示提示；fallback 出题没有解法时给 null
+// 每副题附生成时的解法（segs），界面不再展示；fallback 出题没有解法时给 null
 function buildRoundSet(k, n, rand, count) {
   for (let attempt = 0; attempt < 10; attempt++) {
     const base = genPuzzle(k, n, rand);
@@ -733,8 +736,7 @@ const app = {
   started: false, t0: 0, raf: 0,
   phase: 'ready',         // ready（等四人就位）→ countdown（3 秒）→ play
   cdTimer: 0,             // 倒计时的 setTimeout 句柄
-  roundSets: null,        // 每关 4 副：四人布局各异、同对数、同难度（附参考解法 segs）
-  hintOn: false,          // 提示线开关（按 H 切换，默认关）
+  roundSets: null,        // 每关 4 副：四人布局各异、同对数、同难度
   players: [],
 };
 
@@ -898,7 +900,6 @@ function loadRound(p, round) {
   const cfg = ROUNDS[round];
   const rs = app.roundSets[round][p.i];
   const pairs = rs.pairs;
-  p.hintSegs = rs.segs || null;          // 本关参考解法（按 H 才显示，平时不出现）
   p.round = round;
   p.board = createBoard(pairs, cfg.n);
   p.cell = p.size / cfg.n;
@@ -925,10 +926,11 @@ function updateLines(p) {
 // 只有"准备"阶段盖住棋盘并模糊，防止提前看题
 function applyPhaseVisual() {
   const prep = app.phase === 'ready';
+  const hide = prep || app.phase === 'countdown';   // 倒计时那几秒也不让看题
   app.players.forEach(p => {
     p.cover.style.display = prep ? '' : 'none';
-    p.canvas.classList.toggle('hide-layout', prep);
-    p.mirror.classList.toggle('hide-layout', prep);   // 上方缩略棋盘同步模糊，防止开赛前从缩略视图看清题面
+    p.canvas.classList.toggle('hide-layout', hide);
+    p.mirror.classList.toggle('hide-layout', hide);   // 上方缩略棋盘同步模糊，防止开赛前从缩略视图看清题面
   });
 }
 
@@ -1133,7 +1135,7 @@ function updateBoardList() {
 
 // ---------- 绘制 ----------
 // 把整块棋面画到任意 ctx / 任意尺寸（主棋盘和上方镜像共用这一份逻辑）
-function paintBoard(ctx, s, b, hint) {
+function paintBoard(ctx, s, b) {
   const n = b.n, cell = s / n;
   ctx.clearRect(0, 0, s, s);
   ctx.fillStyle = '#0f1428';
@@ -1145,26 +1147,6 @@ function paintBoard(ctx, s, b, hint) {
   for (let i = 1; i < n; i++) {
     ctx.beginPath(); ctx.moveTo(i * cell, 0); ctx.lineTo(i * cell, s); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(0, i * cell); ctx.lineTo(s, i * cell); ctx.stroke();
-  }
-
-  // 提示线（按 H 打开）：细虚线，压在玩家自己的实线下面
-  if (hint && hint.length) {
-    ctx.save();
-    ctx.globalAlpha = 0.5;
-    ctx.lineWidth = Math.max(1.5, cell * 0.13);
-    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-    ctx.setLineDash([cell * 0.24, cell * 0.16]);
-    hint.forEach((sg, ci) => {
-      if (!sg || sg.length < 2) return;
-      ctx.strokeStyle = COLORS[ci % COLORS.length];
-      ctx.beginPath();
-      for (let j = 0; j < sg.length; j++) {
-        const x = (colOf(n, sg[j]) + 0.5) * cell, y = (rowOf(n, sg[j]) + 0.5) * cell;
-        j ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-      }
-      ctx.stroke();
-    });
-    ctx.restore();
   }
 
   // 线
@@ -1203,9 +1185,8 @@ function paintBoard(ctx, s, b, hint) {
 }
 
 function draw(p) {
-  const hint = app.hintOn ? p.hintSegs : null;
-  paintBoard(p.ctx, p.size, p.board, hint);
-  if (p.mirrorSize) paintBoard(p.mctx, p.mirrorSize, p.board, hint);   // 上方镜像同步
+  paintBoard(p.ctx, p.size, p.board);
+  if (p.mirrorSize) paintBoard(p.mctx, p.mirrorSize, p.board);   // 上方镜像同步
   updateLines(p);          // 拖拽/回退都走 draw，这里同步"剩几格"
 }
 
@@ -2090,13 +2071,7 @@ window.addEventListener('keydown', e => {
     }
     return;
   }
-  if (e.code === 'KeyH') {                           // 教师用：按 H 显示/隐藏参考解法（淡色虚线）
-    e.preventDefault();
-    app.hintOn = !app.hintOn;
-    app.players.forEach(draw);
-    return;
-  }
-  if (e.code === 'Space') {                          // 教师用：一键让四人都就位
+  if (e.code === 'Space') {                          // 一键让四人都就位
     e.preventDefault();
     if (app.phase === 'ready') {
       if (app.players.some(p => !p.playerName)) { statusEl.textContent = '还有同学没选姓名'; return; }
